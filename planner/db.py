@@ -46,6 +46,8 @@ def init_db(db_path: Path) -> None:
             ("rt_days", "TEXT"),
             ("rt_day", "TEXT"),
             ("rt_interval_hours", "REAL"),
+            ("fixed_name", "TEXT"),
+            ("no_bedrock", "INTEGER DEFAULT 0"),
         ]:
             try:
                 conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} {typedef}")
@@ -57,12 +59,12 @@ def init_db(db_path: Path) -> None:
 def add_task(db_path: Path, source: str, title: str, horizon: str = "today",
              priority: int = 3, description: str = None, jira_key: str = None,
              screen_session: str = None, cwd: str = None, disposable: bool = False,
-             is_prompt: bool = True) -> int:
+             is_prompt: bool = True, fixed_name: str = None, no_bedrock: bool = False) -> int:
     with _conn(db_path) as conn:
         cur = conn.execute(
-            "INSERT INTO tasks (source, title, horizon, priority, description, jira_key, screen_session, cwd, disposable, is_prompt) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (source, title, horizon, priority, description, jira_key, screen_session, cwd, int(disposable), int(is_prompt))
+            "INSERT INTO tasks (source, title, horizon, priority, description, jira_key, screen_session, cwd, disposable, is_prompt, fixed_name, no_bedrock) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (source, title, horizon, priority, description, jira_key, screen_session, cwd, int(disposable), int(is_prompt), fixed_name, int(no_bedrock))
         )
         return cur.lastrowid
 
@@ -102,7 +104,8 @@ LOCKED_TITLE_SOURCES = {"jira", "builtin"}
 def update_task(db_path: Path, task_id: int, **fields) -> None:
     allowed = {"title", "description", "priority", "horizon", "status",
                "screen_session", "claude_session_id", "session_pid", "cwd", "disposable", "is_prompt",
-               "rt_frequency", "rt_time", "rt_days", "rt_day", "rt_interval_hours"}
+               "rt_frequency", "rt_time", "rt_days", "rt_day", "rt_interval_hours",
+               "fixed_name", "no_bedrock"}
     updates = {k: v for k, v in fields.items() if k in allowed}
     if "title" in updates:
         with _conn(db_path) as conn:
