@@ -12,6 +12,10 @@ SPINNER_FRAMES = "⣾⣽⣻⢿⡿⣟⣯⣷"
 
 HORIZON_CYCLE = ["today", "this_week"]
 
+
+def is_permanent(t: dict) -> bool:
+    return t["source"] == "builtin" or bool(t.get("fixed_name"))
+
 SOURCE_TAG = {
     "jira": "JIRA",
     "freeform": "·",
@@ -105,7 +109,7 @@ class TaskPanel(Widget):
     def _sort_tasks(self, tasks: list[dict]) -> list[dict]:
         """Re-sort tasks: by horizon, then status rank within horizon, then priority."""
         return sorted(tasks, key=lambda t: (
-            1 if t["source"] == "builtin" else 0,
+            1 if is_permanent(t) else 0,
             {"today": 0, "this_week": 1}.get(t["horizon"], 2),
             self._status_rank(t),
             t["priority"],
@@ -154,12 +158,12 @@ class TaskPanel(Widget):
         lines = []
         cursor_line = 0
 
-        builtins = [t for t in self._tasks if t["source"] == "builtin"]
-        normal   = [t for t in self._tasks if t["source"] != "builtin"]
+        builtins = [t for t in self._tasks if is_permanent(t)]
+        normal   = [t for t in self._tasks if not is_permanent(t)]
 
         current_horizon = None
         for i, t in enumerate(self._tasks):
-            if t["source"] == "builtin":
+            if is_permanent(t):
                 continue
             if t["horizon"] != current_horizon:
                 current_horizon = t["horizon"]
