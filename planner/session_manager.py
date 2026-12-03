@@ -39,6 +39,13 @@ def session_name_for(task_id: int, title: str | None = None, fixed_name: str | N
     return fixed_name or f"{SESSION_NAME_PREFIX}-{task_id}"
 
 
+def _claude_shell_cmd(shell_cmd: str, task: dict) -> str:
+    # Remote Control only works on a claude.ai login, so it is tied to no_bedrock.
+    if task.get("no_bedrock"):
+        return f"unset CLAUDE_CODE_USE_BEDROCK; {shell_cmd} --remote-control"
+    return shell_cmd
+
+
 def _live_sessions() -> dict[str, dict]:
     backend = get_backend()
     try:
@@ -187,8 +194,7 @@ def launch_session(db_path: Path, task: dict, cwd: str | None = None,
     shell_cmd = f"exec claude --session-id {session_id}"
     if label:
         shell_cmd += f" --name {shlex.quote(label)}"
-    if task.get("no_bedrock"):
-        shell_cmd = f"unset CLAUDE_CODE_USE_BEDROCK; {shell_cmd}"
+    shell_cmd = _claude_shell_cmd(shell_cmd, task)
     effective_launch_cwd = _resolve_cwd(cwd)
     _kill_stale_by_name(backend, name)
     backend.launch(name, shell_cmd, cwd=effective_launch_cwd, cols=cols, rows=rows)
@@ -280,9 +286,7 @@ def _bare_name(screen_session: str) -> str:
 def _resume_one(db_path: Path, backend, t: dict) -> bool:
     """Launch+verify a single dead session's resume. Blocking; run off the main thread."""
     name = session_name_for(t["id"], fixed_name=t.get("fixed_name"))
-    shell_cmd = f"exec claude --resume {t['claude_session_id']}"
-    if t.get("no_bedrock"):
-        shell_cmd = f"unset CLAUDE_CODE_USE_BEDROCK; {shell_cmd}"
+    shell_cmd = _claude_shell_cmd(f"exec claude --resume {t['claude_session_id']}", t)
     launch_cwd = _resolve_cwd(t.get("cwd"))
     _kill_stale_by_name(backend, name)
     if not backend.launch(name, shell_cmd, cwd=launch_cwd):
@@ -415,9 +419,7 @@ def resume_session(db_path: Path, task: dict, cwd: str | None = None,
     session_id = task["claude_session_id"]
     effective_cwd = _resolve_cwd(cwd or task.get("cwd"))
     name = session_name_for(task_id, task.get("title"), task.get("fixed_name"))
-    shell_cmd = f"exec claude --resume {session_id}"
-    if task.get("no_bedrock"):
-        shell_cmd = f"unset CLAUDE_CODE_USE_BEDROCK; {shell_cmd}"
+    shell_cmd = _claude_shell_cmd(f"exec claude --resume {session_id}", task)
     _kill_stale_by_name(backend, name)
     backend.launch(name, shell_cmd, cwd=effective_cwd, cols=cols, rows=rows)
     time.sleep(2)  # wait for claude --resume to initialize before attach

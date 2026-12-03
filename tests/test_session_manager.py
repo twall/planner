@@ -2,11 +2,22 @@ import uuid
 from unittest.mock import patch
 
 from planner.db import init_db, add_task, list_tasks, update_task
-from planner.session_manager import SESSION_NAME_PREFIX, session_name_for, import_orphan_sessions
+from planner.session_manager import (
+    SESSION_NAME_PREFIX, session_name_for, import_orphan_sessions, _claude_shell_cmd,
+)
 
 
 def test_session_name_for():
     assert session_name_for(42) == "task-42"
+
+
+def test_claude_shell_cmd_bedrock_task_unchanged():
+    assert _claude_shell_cmd("exec claude --resume abc", {}) == "exec claude --resume abc"
+
+
+def test_claude_shell_cmd_no_bedrock_enables_remote_control():
+    cmd = _claude_shell_cmd("exec claude --resume abc", {"no_bedrock": 1})
+    assert cmd == "unset CLAUDE_CODE_USE_BEDROCK; exec claude --resume abc --remote-control"
 
 
 def test_db_stores_claude_session_id(tmp_path):
