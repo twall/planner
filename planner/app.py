@@ -991,7 +991,7 @@ class PlannerApp(App):
     def _banner_targets(self) -> tuple[list[dict], int]:
         """Return (idle tasks showing "Restart to update", count of busy ones skipped)."""
         import re
-        banner = re.compile(r"Update installed.*Restart to update", re.IGNORECASE)
+        banner = re.compile(r"Update installed\s*·\s*Restart", re.IGNORECASE)
         targets: list[dict] = []
         skipped = 0
         for task in list_tasks(DB_PATH):
