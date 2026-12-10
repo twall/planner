@@ -10,10 +10,10 @@ Add, list, or update sessions in the planner dashboard. Alias: `/task`.
 ## Usage
 
 ```
-/planner-task add "title" [--today|--week|--backlog] [--priority 1-5] [--cwd "path"]
+/planner-task add "title" [--today|--week|--backlog] [--priority 1-5] [--prompt "..."|--desc "..."] [--cwd "path"]
 /planner-task list [-v|--verbose]
 /planner-task get <id>
-/planner-task update <id> [--today|--week|--backlog] [--priority N] [--title "..."] [--desc "..."] [--cwd "path"]
+/planner-task update <id> [--today|--week|--backlog] [--priority N] [--title "..."] [--prompt "..."|--desc "..."] [--cwd "path"]
 ```
 
 ## Implementation
@@ -26,8 +26,10 @@ cd "$PLANNER_DIR"
 
 Add:
 ```bash
-python -m planner.cli add "<title>" [--today|--week|--backlog] [--priority N] [--cwd "<path>"]
+python -m planner.cli add "<title>" [--today|--week|--backlog] [--priority N] [--prompt "<text>"] [--cwd "<path>"]
 ```
+
+**`--desc` vs `--prompt` — not interchangeable.** `--desc` stores notes only (`is_prompt=0`): never sent to the session. `--prompt` stores the same field but also sets `is_prompt=1`, so it's injected as the session's opening prompt on launch. Any text meant to tell the launched Claude session what to do — ticket context, acceptance criteria, action directive — MUST use `--prompt`, not `--desc`.
 
 `--cwd` sets the directory the session launches in (defaults to planner's own root). Use it whenever
 the session's work is scoped to a specific repo/worktree the user already has checked out — e.g. a PR
@@ -46,7 +48,7 @@ python -m planner.cli get <id>
 
 Update (use the id from `list`):
 ```bash
-python -m planner.cli update <id> [--today|--week|--backlog] [--priority N] [--title "new title"] [--desc "new description"] [--cwd "new/path"]
+python -m planner.cli update <id> [--today|--week|--backlog] [--priority N] [--title "new title"] [--prompt "new opening prompt"] [--cwd "new/path"]
 ```
 
 ## When to use update
@@ -54,14 +56,14 @@ python -m planner.cli update <id> [--today|--week|--backlog] [--priority N] [--t
 - User asks to reprioritize a session → `--priority N`
 - User asks to move a session to a different horizon → `--today`, `--week`, or `--backlog`
 - User asks to rename a session → `--title "new title"`
-- User asks to set or change the description/prompt → `--desc "..."`
+- User asks to set or change what the session should work on → `--prompt "..."` (injected on launch). Use `--desc "..."` only for notes that should NOT be sent to the session.
 - User asks to change which directory a session launches in → `--cwd "..."`
 
 Always `list` first to get the session id before updating.
 
 ## Title and description format
 
-**Rule: if a ticket ID appears in the title, the ticket reference goes in `--desc` too — never title-only.** The desc is the session's starting prompt, so a ticket-only title with no desc leaves the launched session with no idea what to work on.
+**Rule: if a ticket ID appears in the title, the ticket reference goes in `--prompt` too — never title-only.** `--prompt` is what becomes the session's starting prompt on launch (`--desc` is not injected — see above), so a ticket-only title with no `--prompt` leaves the launched session with no idea what to work on.
 
 When a session references a Sentry or JIRA issue:
 
@@ -107,7 +109,7 @@ User: "move the imap review to today and make it priority 1"
 → list first, then `python -m planner.cli update <id> --today --priority 1`
 
 User: "set the description for session 7 to 'run the benchmark suite'"
-→ `python -m planner.cli update 7 --desc "run the benchmark suite"`
+→ `python -m planner.cli update 7 --prompt "run the benchmark suite"`
 
 ## Recurring / Scheduled Sessions
 

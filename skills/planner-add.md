@@ -13,14 +13,14 @@ Queue one or more sessions for the planner. Sessions appear when the planner nex
 PLANNER_DIR="${PLANNER_INSTALL_DIR:-$HOME/planner}"
 source "$PLANNER_DIR/.venv/bin/activate"
 cd "$PLANNER_DIR"
-python -m planner.cli inbox add "<title>" [--desc "<description>"] [--today|--week|--backlog]
+python -m planner.cli inbox add "<title>" [--prompt "<description>"] [--today|--week|--backlog]
 ```
 
 Default horizon is `--week` if not specified.
 
 ## Title and description format
 
-**Rule: if a ticket ID appears in the title, the ticket reference goes in `--desc` too — never title-only.** The desc is the session's starting prompt, so a ticket-only title with no desc leaves the launched session with no idea what to work on.
+**Rule: if a ticket ID appears in the title, the ticket reference goes in `--prompt` too — never title-only.** The desc is the session's starting prompt, so a ticket-only title with no desc leaves the launched session with no idea what to work on.
 
 When a session references a Sentry or JIRA issue:
 
@@ -59,10 +59,10 @@ User: "make planner sessions for these sentry issues"
 PLANNER_DIR="${PLANNER_INSTALL_DIR:-$HOME/planner}"
 source "$PLANNER_DIR/.venv/bin/activate" && cd "$PLANNER_DIR"
 python -m planner.cli inbox add "WEBAPP-123: Fix null pointer in auth middleware" \
-  --desc "Fix Sentry issue WEBAPP-123 (https://sentry.plexsearch.com/organizations/plex/issues/WEBAPP-123/).
+  --prompt "Fix Sentry issue WEBAPP-123 (https://sentry.plexsearch.com/organizations/plex/issues/WEBAPP-123/).
 NullPointerException at auth/middleware.py:45 — token is None when refresh races with expiry." --week
 python -m planner.cli inbox add "PLEX-456: Review rate limiting gaps" \
-  --desc "Work on JIRA ticket PLEX-456 (https://plexresearch.atlassian.net/browse/PLEX-456).
+  --prompt "Work on JIRA ticket PLEX-456 (https://plexresearch.atlassian.net/browse/PLEX-456).
 Audit rate limiting coverage across REST API endpoints and propose fixes." --week
 ```
 
