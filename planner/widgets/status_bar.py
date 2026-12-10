@@ -55,5 +55,5 @@ class StatusBar(Widget):
         text = f"  PLANNER  [{date_str}]  [last sync: {sync_str}]  {time_str}"
         if self._update_sha:
             short = self._update_sha[:7]
-            text += f"  [bold yellow]  update available ({short}) — press u to upgrade[/bold yellow]"
+            text += f"  [bold yellow]  update available ({short}) — press U to upgrade[/bold yellow]"
         self.query_one("#status-content", Static).update(text)

@@ -276,6 +276,8 @@ KEYMAP_TEXT = """\
  m        Move session horizon (today → this week)
  M        Merge session into another (hand off analysis, mark source done)
  x        Reconnect session (kill + resume, reloads hooks/settings)
+ u        Restart all idle sessions showing "Restart to update"
+ U        Upgrade planner + restart idle sessions needing update
  j        Sync JIRA
  b        Re-run PR review
  s        Re-run Slack digest
@@ -599,7 +601,8 @@ class PlannerApp(App):
         Binding("x", "reconnect_session", "Reconnect", show=False),
         Binding("i", "ignore_session", "Ignore session", show=True),
         Binding("shift+enter", "accept_permission", "Accept", show=False),
-        Binding("u", "upgrade", "Upgrade", show=False),
+        Binding("u", "restart_idle_session", "Restart idle", show=False),
+        Binding("U", "upgrade", "Upgrade", show=False),
         Binding("q", "quit", "Quit"),
         Binding("T", "change_theme", "Theme", show=False),
         Binding("h", "show_help", "Help", show=False),
@@ -892,6 +895,10 @@ class PlannerApp(App):
             self.notify("Upgrading…", timeout=60)
             success, output = await loop.run_in_executor(None, do_upgrade)
             if success:
+                targets, _ = self._banner_targets()
+                if targets:
+                    self.notify(f"Restarting {len(targets)} session(s)…", timeout=10)
+                    await loop.run_in_executor(None, self._restart_sessions, targets)
                 self.notify("Upgraded! Restarting…", severity="information", timeout=3)
                 self._snapshot()
                 self.call_later(self.exit, result="__restart__")
@@ -979,11 +986,68 @@ class PlannerApp(App):
 
     def action_reconnect_session(self) -> None:
         """Kill and resume the selected task's session to pick up latest hook/settings config."""
+        self._reconnect_selected(idle_only=False)
+
+    def _banner_targets(self) -> tuple[list[dict], int]:
+        """Return (idle tasks showing "Restart to update", count of busy ones skipped)."""
+        import re
+        banner = re.compile(r"Update installed.*Restart to update", re.IGNORECASE)
+        targets: list[dict] = []
+        skipped = 0
+        for task in list_tasks(DB_PATH):
+            if not task.get("claude_session_id") or task.get("status") == "done":
+                continue
+            live = self._get_session_for_task(task)
+            if not live or not any(banner.search(l) for l in live.last_lines):
+                continue
+            if live.state != "IDLE":
+                skipped += 1
+                continue
+            targets.append(task)
+        return targets, skipped
+
+    def _restart_sessions(self, targets: list[dict]) -> None:
+        """Kill + resume each task's session. Blocking; call from a worker thread."""
+        from planner.session_manager import kill_session, resume_session
+        for task in targets:
+            if task.get("screen_session"):
+                kill_session(task["screen_session"], task.get("session_pid"))
+            full_name = resume_session(DB_PATH, task)
+            self.call_from_thread(self._monitor.wake, full_name)
+        self.call_from_thread(self.query_one(TaskPanel).refresh_tasks)
+
+    def action_restart_idle_session(self) -> None:
+        """Restart every IDLE session showing Claude Code's "Restart to update" banner."""
+        if isinstance(self.focused, (Input, TextArea)):
+            return
+        targets, skipped = self._banner_targets()
+        if not targets:
+            msg = "No idle sessions need restart"
+            if skipped:
+                msg = f"{skipped} session(s) need restart but are not idle"
+            self.notify(msg)
+            return
+
+        def _do_restart() -> None:
+            self._restart_sessions(targets)
+            tail = f" ({skipped} busy, skipped)" if skipped else ""
+            self.call_from_thread(self.notify, f"Restarted {len(targets)} session(s){tail}")
+
+        self.run_worker(_do_restart, thread=True)
+        self.notify(f"Restarting {len(targets)} session(s)…")
+
+    def _reconnect_selected(self, idle_only: bool) -> None:
         task = self.query_one(TaskPanel)._selected_task()
         if not task or not task.get("claude_session_id"):
             self.notify("No resumable session for this task.", severity="warning")
             return
         session = task.get("screen_session")
+        if idle_only:
+            live = self._get_session_for_task(task)
+            if not live or live.state != "IDLE":
+                state = live.state if live else "not running"
+                self.notify(f"Session not idle ({state}) — not restarted.", severity="warning")
+                return
 
         def _do_reconnect() -> None:
             from planner.session_manager import kill_session, resume_session
